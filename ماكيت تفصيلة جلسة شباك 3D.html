@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>تفصيلة جلسة شباك وعلاقتها بالحائط والبياض | عرض 3D تفاعلي</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Cairo & Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- QRCode Generator Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    :root {
+      --bg-ice: #f4f8fb;
+      --blue-primary: #1d4ed8;
+      --blue-deep: #1e3a8a;
+      --blue-soft: #dbeafe;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      background: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef5fb 60%, #dce8f5 100%);
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+      user-select: none;
+    }
+
+    /* Subtle architectural blueprint grid overlay */
+    .blueprint-grid {
+      background-image:
+        linear-gradient(to right, rgba(37, 99, 235, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* Floating 3D Hotspot Pins */
+    #pins-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .hotspot-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #1e3a8a;
+      border: 2px solid #2563eb;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(30, 58, 138, 0.22);
+      cursor: pointer;
+      transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+    }
+
+    .hotspot-pin:hover {
+      transform: translate(-50%, -50%) scale(1.18);
+      background: #2563eb;
+      color: #ffffff;
+      z-index: 25;
+    }
+
+    .hotspot-pin.active {
+      transform: translate(-50%, -50%) scale(1.25);
+      background: #1e3a8a;
+      color: #ffffff;
+      border-color: #93c5fd;
+      box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.28), 0 6px 16px rgba(30, 58, 138, 0.35);
+      z-index: 30;
+    }
+
+    /* Custom Scrollbar for drawer */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 8px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #93c5fd;
+      border-radius: 8px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #3b82f6;
+    }
+
+    /* Glassmorphism white & blue panels */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(191, 219, 254, 0.85);
+      box-shadow: 0 10px 30px -5px rgba(30, 58, 138, 0.12);
+    }
+
+    /* Range input styling */
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+  </style>
+</head>
+<body class="blueprint-grid">
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Floating Number Pins Overlay -->
+  <div id="pins-layer"></div>
+
+  <!-- Top Header Bar -->
+  <header class="fixed top-3 inset-x-3 sm:top-4 sm:inset-x-6 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Title Badge -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 pointer-events-auto flex items-center gap-3 max-w-[68%] sm:max-w-md">
+      <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-blue-900 text-white flex items-center justify-center shrink-0 shadow-md">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+      </div>
+      <div class="overflow-hidden">
+        <h1 class="text-xs sm:text-base font-extrabold text-blue-950 truncate leading-tight">
+          ماكيت تفصيلة جلسة شباك 3D
+        </h1>
+        <p class="text-[11px] sm:text-xs text-blue-700 font-medium truncate mt-0.5">
+          اضغط على أي جزء أو رقم لعرض التوصيف
+        </p>
+      </div>
+    </div>
+
+    <!-- Right Action Buttons -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <!-- Toggle Pins -->
+      <button id="btn-toggle-pins" title="إظهار/إخفاء الأرقام" class="glass-panel hover:bg-blue-50 active:scale-95 text-blue-900 px-3 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
+        <span class="w-2 h-2 rounded-full bg-blue-600 inline-block"></span>
+        <span class="hidden sm:inline">الأرقام</span>
+        <span class="sm:hidden">15#</span>
+      </button>
+
+      <!-- Parts List Drawer Button -->
+      <button id="btn-open-list" class="glass-panel hover:bg-blue-50 active:scale-95 text-blue-900 px-3 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+        <span>الفهرس</span>
+      </button>
+
+      <!-- QR Share Modal Button -->
+      <button id="btn-qr" title="رمز QR للمشاركة" class="bg-blue-700 hover:bg-blue-800 active:scale-95 text-white px-3 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-900/20 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+        </svg>
+        <span class="hidden sm:inline">QR Code</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Secondary Floating Controls (Views + Exploded View + Louver Motion) -->
+  <div class="fixed top-[72px] sm:top-[82px] inset-x-3 sm:inset-x-6 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Camera Views -->
+    <div class="glass-panel rounded-xl p-1 flex items-center gap-1 overflow-x-auto max-w-full pointer-events-auto custom-scroll">
+      <button data-view="iso" class="view-btn active-view px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-blue-700 text-white whitespace-nowrap transition">منظور 3D</button>
+      <button data-view="exterior" class="view-btn px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-blue-900 hover:bg-blue-50 whitespace-nowrap transition">خارجي</button>
+      <button data-view="interior" class="view-btn px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-blue-900 hover:bg-blue-50 whitespace-nowrap transition">داخلي</button>
+      <button data-view="section" class="view-btn px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-blue-900 hover:bg-blue-50 whitespace-nowrap transition">قطاع جانبي</button>
+      <button data-view="top" class="view-btn px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-blue-900 hover:bg-blue-50 whitespace-nowrap transition">مسقط أفقي</button>
+    </div>
+
+    <!-- Interactive Tools: Explode & Louvers -->
+    <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-3 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <label for="explode-slider" class="text-[11px] sm:text-xs font-bold text-blue-950 whitespace-nowrap">تفكيك الطبقات:</label>
+        <input id="explode-slider" type="range" min="0" max="1" step="0.01" value="0" class="w-20 sm:w-28 h-1.5 bg-blue-100 rounded-lg cursor-pointer" />
+      </div>
+      <div class="h-4 w-[1px] bg-blue-200"></div>
+      <button id="btn-louvers" class="text-[11px] sm:text-xs font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg whitespace-nowrap transition">
+        تحريك الشيش
+      </button>
+    </div>
+  </div>
+
+  <!-- Selected Part Description Card (Bottom Sheet / Floating Card) -->
+  <div id="info-card" class="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[410px] z-30 glass-panel rounded-2xl p-4 sm:p-5 transition-all duration-300 transform translate-y-0">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span id="part-number-badge" class="w-9 h-9 rounded-xl bg-blue-700 text-white font-extrabold text-base flex items-center justify-center shadow-sm shrink-0">
+          1
+        </span>
+        <div>
+          <span class="text-[11px] font-bold text-blue-600 block">تفصيلة عنصر الماكيت</span>
+          <span id="part-category" class="text-[11px] text-slate-500 font-semibold">أعمال النجارة الخارجية</span>
+        </div>
+      </div>
+
+      <button id="btn-close-card" title="إغلاق البطاقة" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-800 flex items-center justify-center transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Exact User Description Text -->
+    <div class="mt-3.5 bg-gradient-to-l from-blue-50/90 to-white border border-blue-200/80 rounded-xl p-3.5">
+      <p id="part-description" class="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
+        1- جلسة خارجية من الخشب القرو بمقاس 3" * 9"
+      </p>
+    </div>
+
+    <!-- Navigation Controls between 1..15 -->
+    <div class="mt-3.5 flex items-center justify-between gap-2">
+      <button id="btn-prev" class="flex-1 py-2 px-3 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-blue-900 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+        </svg>
+        <span>السابق</span>
+      </button>
+
+      <span id="part-counter" class="text-xs font-extrabold text-blue-900 px-2">1 / 15</span>
+
+      <button id="btn-next" class="flex-1 py-2 px-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+        <span>التالي</span>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Mini Re-open Pill when card is closed -->
+  <button id="btn-reopen-card" class="hidden fixed bottom-4 right-4 z-30 bg-blue-700 hover:bg-blue-800 text-white px-4 py-3 rounded-2xl shadow-lg shadow-blue-900/25 text-xs font-bold flex items-center gap-2 transition">
+    <span class="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></span>
+    <span>عرض توصيف الجزء المحدد</span>
+  </button>
+
+  <!-- Parts Index Side Drawer -->
+  <div id="parts-drawer" class="fixed inset-0 z-40 hidden">
+    <div id="drawer-backdrop" class="absolute inset-0 bg-slate-900/35 backdrop-blur-xs"></div>
+    <aside class="absolute top-0 bottom-0 left-0 w-[86%] max-w-sm bg-white shadow-2xl border-r border-blue-100 flex flex-col">
+      <div class="p-4 border-b border-blue-100 bg-gradient-to-l from-blue-50 to-white flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-extrabold text-blue-950">مكونات الماكيت (15 عنصر)</h2>
+          <p class="text-xs text-blue-700 mt-0.5">اختر أي بند لتحديده في المجسم ثلاثي الأبعاد</p>
+        </div>
+        <button id="btn-close-drawer" class="w-9 h-9 rounded-xl bg-white border border-blue-200 text-blue-900 flex items-center justify-center hover:bg-blue-50">
+          ✕
+        </button>
+      </div>
+      <div id="parts-list-container" class="p-3 overflow-y-auto custom-scroll space-y-2 flex-1"></div>
+    </aside>
+  </div>
+
+  <!-- QR Code Modal -->
+  <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div id="qr-backdrop" class="absolute inset-0 bg-slate-900/45 backdrop-blur-xs"></div>
+    <div class="relative bg-white rounded-3xl border border-blue-200 shadow-2xl max-w-sm w-full p-6 text-center z-10">
+      <button id="btn-close-qr" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-blue-100 text-slate-700 font-bold flex items-center justify-center">
+        ✕
+      </button>
+      <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto mb-3 border border-blue-200">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+        </svg>
+      </div>
+      <h3 class="text-lg font-extrabold text-blue-950">رمز QR للعرض التفاعلي</h3>
+      <p class="text-xs text-slate-600 mt-1 mb-4">امسح الكود بكاميرا الموبايل لفتح الماكيت 3D مباشرة</p>
+      <div id="qrcode-box" class="bg-white p-4 rounded-2xl border-2 border-blue-100 inline-flex items-center justify-center mx-auto shadow-inner"></div>
+      <p id="qr-url-note" class="text-[11px] text-blue-700 font-semibold mt-3 break-all bg-blue-50/70 p-2 rounded-xl"></p>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT DATA FOR THE 15 ARCHITECTURAL COMPONENTS
+    // =========================================================================
+    const PARTS_DATA = [
+      {
+        id: 1,
+        text: '1- جلسة خارجية من الخشب القرو بمقاس 3" * 9"',
+        category: 'جلسة الشباك الخارجية',
+        explodeOffset: [0, 0.25, 1.35],
+        pinOffset: [0.3, 0.1, 0.65]
+      },
+      {
+        id: 2,
+        text: '2- حلية خارجية من الخشب القرو',
+        category: 'حليات وزخارف الواجهة',
+        explodeOffset: [0, -0.25, 1.75],
+        pinOffset: [0.2, 0.0, 0.4]
+      },
+      {
+        id: 3,
+        text: '3- بر من الخشب القرو',
+        category: 'برواز الحلق الخارجي',
+        explodeOffset: [-1.1, 0.2, 1.65],
+        pinOffset: [-0.25, 0.2, 0.35]
+      },
+      {
+        id: 4,
+        text: '4- رأس سفلى من الخشب القرو بمقاس 2" * 2"',
+        category: 'ضلفة الشيش المتحرك',
+        explodeOffset: [0, 0.65, 1.15],
+        pinOffset: [0.6, 0.0, 0.25]
+      },
+      {
+        id: 5,
+        text: '5- اسطامة من الخشب القرو بمقاس 2" * 2"',
+        category: 'قائم ضلفة الشيش والمفصلة',
+        explodeOffset: [-0.75, 0.65, 1.15],
+        pinOffset: [-0.15, 0.3, 0.25]
+      },
+      {
+        id: 6,
+        text: '6- ورق شمسية من الخشب القرو بمقاس 0.5" * 2"',
+        category: 'شرائح الشيش المتحركة',
+        explodeOffset: [0.25, 0.95, 1.35],
+        pinOffset: [0.5, 0.45, 0.25]
+      },
+      {
+        id: 7,
+        text: '7- بياض خارجي بيج رملي 3سم',
+        category: 'تشطيب الواجهة الخارجية',
+        explodeOffset: [-0.7, -0.3, 1.2],
+        pinOffset: [-0.45, -0.4, 0.25]
+      },
+      {
+        id: 8,
+        text: '8- حائط طوب سمك 20سم',
+        category: 'الحائط الإنشائي الحامل',
+        explodeOffset: [-0.9, -0.45, 0],
+        pinOffset: [-0.6, -0.35, 0.0]
+      },
+      {
+        id: 9,
+        text: '9- مونة اسمنتيه لاصقة بين الطوب',
+        category: 'مونة الربط بين المداميك',
+        explodeOffset: [-0.9, -0.45, 0.15],
+        pinOffset: [-0.6, -0.85, 0.35]
+      },
+      {
+        id: 10,
+        text: '10- جلسة داخلية من الخشب القرو بمقاس 6" * 8"',
+        category: 'جلسة الشباك الداخلية',
+        explodeOffset: [0, 0.35, -1.45],
+        pinOffset: [0.45, 0.18, -0.6]
+      },
+      {
+        id: 11,
+        text: '11- تجاليد من الخشب الابلكاج بثلاث الواح من الخشب السويد 2مم، سمك 6مم',
+        category: 'تجاليد الحائط الداخلية أسفل الجلسة',
+        explodeOffset: [0, -0.45, -1.75],
+        pinOffset: [0.45, -0.35, -0.25]
+      },
+      {
+        id: 12,
+        text: '12- خلوص 1سم من رغوة التثبيت (بولي يوريثان)',
+        category: 'عزل وتثبيت الخلوص الإنشائي',
+        explodeOffset: [-0.42, 0.15, 0],
+        pinOffset: [-0.15, 0.55, 0.0]
+      },
+      {
+        id: 13,
+        text: '13- دفينة من الخشب الغشم',
+        category: 'تثبيت الحلوق والبر',
+        explodeOffset: [-0.85, 0.1, 0.95],
+        pinOffset: [-0.15, 0.0, 0.2]
+      },
+      {
+        id: 14,
+        text: '14- قائم الحلق من الخشب القرو 2" * 6"',
+        category: 'الحلق الخشبي الرئيسي للشباك',
+        explodeOffset: [-0.35, 0.6, 0],
+        pinOffset: [-0.05, 0.75, -0.15]
+      },
+      {
+        id: 15,
+        text: '15- طريدة من الخشب القرو بمقاس 2" * 2"',
+        category: 'طريدة إحكام الغلق وتصريف المياه',
+        explodeOffset: [0.2, 0.5, 0.45],
+        pinOffset: [0.85, 0.12, 0.0]
+      }
+    ];
+
+    // =========================================================================
+    // 2. PROCEDURAL TEXTURES (OAK WOOD, BRICK, SANDY PLASTER, FOAM)
+    // =========================================================================
+    function createWoodTexture(baseHex, grainHex, stitch = false) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Wood grain fibers
+      for (let i = 0; i < 420; i++) {
+        const y = Math.random() * 512;
+        const h = 1 + Math.random() * 3.5;
+        ctx.fillStyle = grainHex;
+        ctx.globalAlpha = 0.08 + Math.random() * 0.16;
+        ctx.fillRect(0, y, 512, h);
+      }
+
+      // Subtle glossy sheen variation
+      const grad = ctx.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, 'rgba(255,220,180,0.08)');
+      grad.addColorStop(0.5, 'rgba(0,0,0,0.12)');
+      grad.addColorStop(1, 'rgba(255,200,150,0.06)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Decorative joinery stitch marks visible on internal oak sill in maquette
+      if (stitch) {
+        ctx.strokeStyle = '#1f0d05';
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(0, 390);
+        ctx.lineTo(512, 390);
+        ctx.stroke();
+        for (let x = 24; x < 500; x += 42) {
+          ctx.beginPath();
+          ctx.moveTo(x, 375);
+          ctx.lineTo(x, 405);
+          ctx.stroke();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createBrickTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // Dark brown porous brick texture matching maquette
+      ctx.fillStyle = '#3b2116';
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = 1 + Math.random() * 3.5;
+        ctx.fillStyle = Math.random() > 0.5 ? '#26140c' : '#573323';
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Tiny white plaster flecks like physical maquette
+      for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = '#f1f5f9';
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPlasterTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#efe7d6';
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 2500; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#e3d7be' : '#f8f5ed';
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(6.2, 4.6, 6.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 2.8;
+    controls.maxDistance = 16;
+    controls.target.set(0.2, 0.3, 0);
+
+    // Lighting tailored for white/blue UI + rich dark oak & brick contrast
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbeafe, 0.95);
+    hemiLight.position.set(0, 10, 0);
+    scene.add(hemiLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight1.position.set(6, 9, 7);
+    dirLight1.castShadow = true;
+    dirLight1.shadow.mapSize.width = 2048;
+    dirLight1.shadow.mapSize.height = 2048;
+    dirLight1.shadow.camera.near = 1;
+    dirLight1.shadow.camera.far = 25;
+    const d = 5.5;
+    dirLight1.shadow.camera.left = -d;
+    dirLight1.shadow.camera.right = d;
+    dirLight1.shadow.camera.top = d;
+    dirLight1.shadow.camera.bottom = -d;
+    dirLight1.shadow.bias = -0.0005;
+    scene.add(dirLight1);
+
+    const fillLight = new THREE.DirectionalLight(0xbfdbfe, 0.55);
+    fillLight.position.set(-7, 4, -6);
+    scene.add(fillLight);
+
+    // Subtle architectural base grid & shadow catcher
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 24),
+      new THREE.ShadowMaterial({ opacity: 0.14 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -2.25;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    const gridHelper = new THREE.GridHelper(14, 28, 0x93c5fd, 0xdbeafe);
+    gridHelper.position.y = -2.24;
+    scene.add(gridHelper);
+
+    // =========================================================================
+    // 4. BUILD THE 3D ARCHITECTURAL MAQUETTE (FAITHFUL TO PHOTOS & 15 PARTS)
+    // =========================================================================
+    const oakRichTex = createWoodTexture('#5c2b12', '#260f04', false);
+    const oakStitchTex = createWoodTexture('#663014', '#291004', true);
+    const oakDarkTex = createWoodTexture('#441e0c', '#1c0a03', false);
+    const swedishPlywoodTex = createWoodTexture('#4e2713', '#220f06', false);
+    const roughWoodTex = createWoodTexture('#59331d', '#2b160a', false);
+    const brickTex = createBrickTexture();
+    const plasterTex = createPlasterTexture();
+
+    function makeMat(params) {
+      return new THREE.MeshStandardMaterial({
+        roughness: 0.55,
+        metalness: 0.05,
+        ...params
+      });
+    }
+
+    const maquetteRoot = new THREE.Group();
+    scene.add(maquetteRoot);
+
+    // Store groups per partId (1..15) for raycasting, highlighting, and exploded view
+    const partGroups = {};
+    const clickableMeshes = [];
+    const louverMeshes = [];
+
+    PARTS_DATA.forEach(p => {
+      const grp = new THREE.Group();
+      grp.userData.partId = p.id;
+      grp.userData.basePos = new THREE.Vector3(0, 0, 0);
+      grp.userData.explodeOffset = new THREE.Vector3(...p.explodeOffset);
+      grp.userData.pinOffset = new THREE.Vector3(...p.pinOffset);
+      maquetteRoot.add(grp);
+      partGroups[p.id] = grp;
+    });
+
+    function addPartMesh(partId, geometry, material, pos, rot = [0, 0, 0]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...pos);
+      mesh.rotation.set(...rot);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.partId = partId;
+      // Clone material so individual hover/selection emissive highlights don't bleed
+      mesh.material = material.clone();
+      mesh.userData.origEmissive = mesh.material.emissive ? mesh.material.emissive.clone() : new THREE.Color(0x000000);
+      partGroups[partId].add(mesh);
+      clickableMeshes.push(mesh);
+      return mesh;
+    }
+
+    // Coordinate Reference:
+    // X: -1.65 (Left Jamb Wall side) to +1.85 (Right cutaway edge)
+    // Y: -2.20 (Bottom base) to +2.35 (Top of window sash/wall)
+    // Z: +Z is EXTERIOR (front in exterior photo), -Z is INTERIOR (front in interior photo)
+
+    // -------------------------------------------------------------------------
+    // PART 8: حائط طوب سمك 20سم (Brick Wall - Lower Parapet + Left Side Wall)
+    // -------------------------------------------------------------------------
+    const brickMat = makeMat({ map: brickTex, bumpMap: brickTex, bumpScale: 0.035, roughness: 0.88 });
+    // Lower masonry parapet under sill (7 courses)
+    const courseCount = 6;
+    const lowerWallTop = -0.35;
+    const lowerWallBottom = -2.20;
+    const courseH = (lowerWallTop - lowerWallBottom) / courseCount;
+
+    for (let r = 0; r < courseCount; r++) {
+      const cy = lowerWallBottom + courseH * (r + 0.5);
+      const bH = courseH * 0.80;
+      const stagger = (r % 2 === 0) ? 0.25 : -0.25;
+      // Left brick block in course
+      addPartMesh(8, new THREE.BoxGeometry(1.42, bH, 0.92), brickMat, [-0.15 + stagger * 0.2, cy, 0.0]);
+      // Right brick block in course
+      addPartMesh(8, new THREE.BoxGeometry(1.38, bH, 0.92), brickMat, [1.28 + stagger * 0.15, cy, 0.0]);
+    }
+
+    // Left vertical brick jamb wall (full height from -2.20 to +2.30)
+    const sideCourses = 9;
+    const sideH = (2.30 - (-2.20)) / sideCourses;
+    for (let r = 0; r < sideCourses; r++) {
+      const cy = -2.20 + sideH * (r + 0.5);
+      const bH = sideH * 0.82;
+      addPartMesh(8, new THREE.BoxGeometry(0.78, bH, 0.56), brickMat, [-1.35, cy, 0.18]);
+      addPartMesh(8, new THREE.BoxGeometry(0.78, bH, 0.44), brickMat, [-1.35, cy, -0.36]);
+    }
+
+    // -------------------------------------------------------------------------
+    // PART 9: مونة اسمنتيه لاصقة بين الطوب (Cement Mortar Joints)
+    // -------------------------------------------------------------------------
+    const mortarMat = makeMat({ color: 0x22252a, roughness: 0.92 });
+    // Horizontal & vertical mortar beds in lower wall
+    for (let r = 1; r < courseCount; r++) {
+      const my = lowerWallBottom + courseH * r;
+      addPartMesh(9, new THREE.BoxGeometry(2.84, courseH * 0.22, 0.93), mortarMat, [0.55, my, 0.0]);
+    }
+    // Vertical mortar joint in lower wall
+    addPartMesh(9, new THREE.BoxGeometry(0.08, lowerWallTop - lowerWallBottom, 0.93), mortarMat, [0.56, (lowerWallTop + lowerWallBottom) / 2, 0.0]);
+
+    // Horizontal & vertical mortar beds in left vertical wall
+    for (let r = 1; r < sideCourses; r++) {
+      const my = -2.20 + sideH * r;
+      addPartMesh(9, new THREE.BoxGeometry(0.80, sideH * 0.20, 1.04), mortarMat, [-1.35, my, -0.05]);
+    }
+    addPartMesh(9, new THREE.BoxGeometry(0.80, 4.50, 0.07), mortarMat, [-1.35, 0.05, -0.12]);
+
+    // -------------------------------------------------------------------------
+    // PART 7: بياض خارجي بيج رملي 3سم (External Sandy Beige Plaster 3cm)
+    // -------------------------------------------------------------------------
+    const plasterMat = makeMat({ map: plasterTex, bumpMap: plasterTex, bumpScale: 0.01, roughness: 0.82 });
+    // Exterior plaster face on lower wall (Z = +0.54)
+    addPartMesh(7, new THREE.BoxGeometry(2.85, 1.85, 0.16), plasterMat, [0.55, -1.27, 0.54]);
+    // Exterior plaster wrap on left jamb wall
+    addPartMesh(7, new THREE.BoxGeometry(0.82, 4.50, 0.18), plasterMat, [-1.36, 0.05, 0.55]);
+    // Plaster return on left side edge
+    addPartMesh(7, new THREE.BoxGeometry(0.16, 4.50, 1.15), plasterMat, [-1.78, 0.05, 0.06]);
+
+    // -------------------------------------------------------------------------
+    // PART 12: خلوص 1سم من رغوة التثبيت (بولي يوريثان) (1cm Polyurethane Foam)
+    // -------------------------------------------------------------------------
+    const foamMat = makeMat({ color: 0xfef08a, emissive: 0x422006, emissiveIntensity: 0.08, roughness: 0.9 });
+    // Horizontal foam layer between masonry top (-0.35) and wooden sills (-0.23)
+    addPartMesh(12, new THREE.BoxGeometry(2.84, 0.12, 0.94), foamMat, [0.55, -0.29, 0.0]);
+    // Vertical foam layer between left brick jamb (-0.95) and oak frame post (-0.82)
+    addPartMesh(12, new THREE.BoxGeometry(0.13, 2.58, 0.95), foamMat, [-0.89, 1.02, -0.02]);
+
+    // -------------------------------------------------------------------------
+    // PART 13: دفينة من الخشب الغشم (Rough Wood Grounds / Nailer Block)
+    // -------------------------------------------------------------------------
+    const roughWoodMat = makeMat({ map: roughWoodTex, bumpMap: roughWoodTex, bumpScale: 0.03, roughness: 0.85 });
+    // Concealed rough wood block embedded at junction of plaster & exterior casing
+    addPartMesh(13, new THREE.BoxGeometry(0.28, 2.45, 0.28), roughWoodMat, [-0.88, 1.08, 0.42]);
+    // Under-sill rough wood fixing block
+    addPartMesh(13, new THREE.BoxGeometry(2.75, 0.22, 0.24), roughWoodMat, [0.55, -0.45, 0.58]);
+
+    // -------------------------------------------------------------------------
+    // PART 14: قائم الحلق من الخشب القرو 2" * 6" (Main Oak Jamb / Frame Post)
+    // -------------------------------------------------------------------------
+    const oakMat = makeMat({ map: oakRichTex, bumpMap: oakRichTex, bumpScale: 0.015, roughness: 0.42 });
+    const oakDarkMat = makeMat({ map: oakDarkTex, bumpMap: oakDarkTex, bumpScale: 0.015, roughness: 0.45 });
+    // Main vertical oak jamb post with rebated profile
+    addPartMesh(14, new THREE.BoxGeometry(0.26, 2.48, 0.96), oakMat, [-0.70, 1.06, -0.02]);
+    // Inner rabbet stop on jamb post
+    addPartMesh(14, new THREE.BoxGeometry(0.14, 2.48, 0.26), oakDarkMat, [-0.52, 1.06, -0.25]);
+    // Sill horn / frame base block on left
+    addPartMesh(14, new THREE.BoxGeometry(0.55, 0.22, 0.45), oakDarkMat, [-0.95, -0.22, 0.68]);
+
+    // -------------------------------------------------------------------------
+    // PART 3: بر من الخشب القرو (External Oak Architrave / Molded Casing)
+    // -------------------------------------------------------------------------
+    // Molded vertical exterior architrave framing the left side
+    addPartMesh(3, new THREE.BoxGeometry(0.46, 2.42, 0.22), oakMat, [-0.96, 1.12, 0.66]);
+    // Classical stepped molding beads on the architrave
+    addPartMesh(3, new THREE.BoxGeometry(0.12, 2.42, 0.28), oakDarkMat, [-1.12, 1.12, 0.68]);
+    addPartMesh(3, new THREE.BoxGeometry(0.10, 2.42, 0.26), oakMat, [-0.84, 1.12, 0.68]);
+
+    // -------------------------------------------------------------------------
+    // PART 1: جلسة خارجية من الخشب القرو بمقاس 3" * 9" (External Oak Sill)
+    // -------------------------------------------------------------------------
+    // Sloped projecting exterior sill
+    addPartMesh(1, new THREE.BoxGeometry(2.88, 0.26, 1.12), oakMat, [0.58, -0.14, 0.66], [0.08, 0, 0]);
+    // Projecting drip nose lip
+    addPartMesh(1, new THREE.BoxGeometry(2.92, 0.12, 0.22), oakDarkMat, [0.58, -0.22, 1.16], [0.08, 0, 0]);
+
+    // -------------------------------------------------------------------------
+    // PART 2: حلية خارجية من الخشب القرو (External Oak Molding & Dentils)
+    // -------------------------------------------------------------------------
+    // Horizontal fascia bands under external sill
+    addPartMesh(2, new THREE.BoxGeometry(2.82, 0.14, 0.22), oakDarkMat, [0.56, -0.36, 0.72]);
+    addPartMesh(2, new THREE.BoxGeometry(2.82, 0.14, 0.20), oakMat, [0.56, -0.52, 0.70]);
+    addPartMesh(2, new THREE.BoxGeometry(2.82, 0.14, 0.22), oakDarkMat, [0.56, -0.78, 0.70]);
+    // Rhythmic dentil blocks along the molding
+    for (let dx = -0.60; dx <= 1.75; dx += 0.44) {
+      addPartMesh(2, new THREE.BoxGeometry(0.20, 0.14, 0.24), oakDarkMat, [dx, -0.65, 0.72]);
+    }
+
+    // -------------------------------------------------------------------------
+    // PART 10: جلسة داخلية من الخشب القرو بمقاس 6" * 8" (Internal Oak Sill)
+    // -------------------------------------------------------------------------
+    const oakStitchMat = makeMat({ map: oakStitchTex, bumpMap: oakStitchTex, bumpScale: 0.015, roughness: 0.38 });
+    // Wide interior window board extending into room (-Z)
+    addPartMesh(10, new THREE.BoxGeometry(2.88, 0.24, 1.48), oakStitchMat, [0.56, -0.10, -0.68]);
+    // Rounded/beveled inner nosing edge
+    addPartMesh(10, new THREE.BoxGeometry(2.90, 0.16, 0.18), oakDarkMat, [0.56, -0.16, -1.42]);
+
+    // -------------------------------------------------------------------------
+    // PART 11: تجاليد من الخشب الابلكاج بثلاث الواح من الخشب السويد 2مم، سمك 6مم
+    // -------------------------------------------------------------------------
+    const plywoodMat = makeMat({ map: swedishPlywoodTex, bumpMap: swedishPlywoodTex, bumpScale: 0.015, roughness: 0.48 });
+    // Under-sill interior apron molding & dentils
+    addPartMesh(11, new THREE.BoxGeometry(2.86, 0.14, 0.18), oakDarkMat, [0.56, -0.32, -1.28]);
+    for (let dx = -0.72; dx <= 1.82; dx += 0.36) {
+      addPartMesh(11, new THREE.BoxGeometry(0.14, 0.12, 0.20), oakMat, [dx, -0.45, -1.29]);
+    }
+    addPartMesh(11, new THREE.BoxGeometry(2.86, 0.14, 0.18), oakDarkMat, [0.56, -0.58, -1.28]);
+    // Main 6mm plywood backing panel (3 plies of 2mm Swedish pine)
+    addPartMesh(11, new THREE.BoxGeometry(2.84, 1.54, 0.12), plywoodMat, [0.56, -1.42, -1.20]);
+    // Two raised rectangular framed panels visible on the interior face
+    [-0.18, 1.28].forEach(px => {
+      // Outer molding frame
+      addPartMesh(11, new THREE.BoxGeometry(0.95, 0.72, 0.06), oakDarkMat, [px, -1.78, -1.27]);
+      // Inner recessed panel field
+      addPartMesh(11, new THREE.BoxGeometry(0.76, 0.54, 0.08), plywoodMat, [px, -1.78, -1.28]);
+    });
+
+    // -------------------------------------------------------------------------
+    // PART 15: طريدة من الخشب القرو بمقاس 2" * 2" (Oak Weather Strip / Drip Bead)
+    // -------------------------------------------------------------------------
+    // Profiled oak strip seated on sill between exterior shutter and interior glass
+    addPartMesh(15, new THREE.BoxGeometry(2.52, 0.24, 0.24), oakMat, [0.68, 0.12, 0.14]);
+    // Chamfered top water-shedding profile on the strip
+    addPartMesh(15, new THREE.BoxGeometry(2.52, 0.14, 0.16), oakDarkMat, [0.68, 0.26, 0.14], [0.45, 0, 0]);
+
+    // -------------------------------------------------------------------------
+    // PART 5: اسطامة من الخشب القرو بمقاس 2" * 2" (Vertical Stile & Hinge)
+    // -------------------------------------------------------------------------
+    // Vertical stile of the exterior shutter sash
+    addPartMesh(5, new THREE.BoxGeometry(0.28, 2.26, 0.24), oakMat, [-0.42, 1.15, 0.56]);
+    // Metallic barrel hinge detail between jamb (#14) and stile (#5)
+    const metalMat = makeMat({ color: 0x1e293b, metalness: 0.85, roughness: 0.25 });
+    addPartMesh(5, new THREE.CylinderGeometry(0.045, 0.045, 1.35, 16), metalMat, [-0.57, 1.25, 0.66]);
+
+    // -------------------------------------------------------------------------
+    // PART 4: رأس سفلى من الخشب القرو بمقاس 2" * 2" (Bottom Rail 2" x 2")
+    // -------------------------------------------------------------------------
+    // Horizontal bottom rail of the exterior shutter sash
+    addPartMesh(4, new THREE.BoxGeometry(2.26, 0.28, 0.24), oakMat, [0.85, 0.16, 0.56]);
+
+    // -------------------------------------------------------------------------
+    // PART 6: ورق شمسية من الخشب القرو بمقاس 0.5" * 2" (Louver Blades)
+    // -------------------------------------------------------------------------
+    const louverHeights = [0.62, 1.18, 1.74];
+    louverHeights.forEach(ly => {
+      const blade = addPartMesh(
+        6,
+        new THREE.BoxGeometry(2.24, 0.11, 0.42),
+        oakMat,
+        [0.85, ly, 0.58],
+        [0.58, 0, 0] // Angled downward toward exterior (+Z) to shed rain & sun
+      );
+      louverMeshes.push(blade);
+    });
+
+    // -------------------------------------------------------------------------
+    // CONTEXTUAL ELEMENT: Interior Glass Sash & Bottom Rail (Non-numbered visual completeness)
+    // -------------------------------------------------------------------------
+    const innerRail = new THREE.Mesh(
+      new THREE.BoxGeometry(2.48, 0.26, 0.24),
+      oakMat
+    );
+    innerRail.position.set(0.72, 0.15, -0.24);
+    innerRail.castShadow = true;
+    innerRail.receiveShadow = true;
+    maquetteRoot.add(innerRail);
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.08,
+      metalness: 0.05,
+      transmission: 0.65,
+      side: THREE.DoubleSide
+    });
+    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(2.42, 2.05, 0.04), glassMat);
+    glassPane.position.set(0.74, 1.28, -0.24);
+    maquetteRoot.add(glassPane);
+
+    // Subtle glass edge highlight border
+    const glassEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(2.42, 2.05, 0.04)),
+      new THREE.LineBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.65 })
+    );
+    glassEdge.position.copy(glassPane.position);
+    maquetteRoot.add(glassEdge);
+
+    // =========================================================================
+    // 5. FLOATING 3D NUMBERED PINS (1 TO 15)
+    // =========================================================================
+    const pinsLayer = document.getElementById('pins-layer');
+    const pinElements = {};
+    let pinsVisible = true;
+
+    PARTS_DATA.forEach(part => {
+      const btn = document.createElement('button');
+      btn.className = 'hotspot-pin';
+      btn.textContent = part.id;
+      btn.setAttribute('aria-label', part.text);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectPart(part.id, true);
+      });
+      pinsLayer.appendChild(btn);
+      pinElements[part.id] = btn;
+    });
+
+    function updatePinsPositions() {
+      if (!pinsVisible) return;
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+
+      PARTS_DATA.forEach(part => {
+        const grp = partGroups[part.id];
+        const worldPos = grp.position.clone().add(grp.userData.pinOffset);
+        worldPos.project(camera);
+
+        const el = pinElements[part.id];
+        if (worldPos.z > 1) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        } else {
+          const x = (worldPos.x * widthHalf) + widthHalf;
+          const y = -(worldPos.y * heightHalf) + heightHalf;
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+          el.style.opacity = '1';
+          el.style.pointerEvents = 'auto';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. SELECTION, HIGHLIGHTING & UI SYNCHRONIZATION
+    // =========================================================================
+    let selectedPartId = 1;
+    let hoveredPartId = null;
+
+    const infoCard = document.getElementById('info-card');
+    const btnReopenCard = document.getElementById('btn-reopen-card');
+    const partNumberBadge = document.getElementById('part-number-badge');
+    const partCategory = document.getElementById('part-category');
+    const partDescription = document.getElementById('part-description');
+    const partCounter = document.getElementById('part-counter');
+    const partsListContainer = document.getElementById('parts-list-container');
+
+    // Build Drawer List
+    PARTS_DATA.forEach(part => {
+      const itemBtn = document.createElement('button');
+      itemBtn.id = `drawer-item-${part.id}`;
+      itemBtn.className = 'w-full text-right p-3 rounded-xl border border-slate-200/80 hover:border-blue-400 hover:bg-blue-50/70 transition flex items-start gap-3';
+      itemBtn.innerHTML = `
+        <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-900 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">${part.id}</span>
+        <span class="text-xs sm:text-sm font-bold text-slate-800 leading-snug">${part.text}</span>
+      `;
+      itemBtn.addEventListener('click', () => {
+        selectPart(part.id, true);
+        closeDrawer();
+      });
+      partsListContainer.appendChild(itemBtn);
+    });
+
+    function refreshMaterialsHighlight() {
+      clickableMeshes.forEach(mesh => {
+        const pid = mesh.userData.partId;
+        if (pid === selectedPartId) {
+          mesh.material.emissive.setHex(0x1d4ed8);
+          mesh.material.emissiveIntensity = 0.42;
+        } else if (pid === hoveredPartId) {
+          mesh.material.emissive.setHex(0x3b82f6);
+          mesh.material.emissiveIntensity = 0.25;
+        } else {
+          mesh.material.emissive.copy(mesh.userData.origEmissive);
+          mesh.material.emissiveIntensity = 0.08;
+        }
+      });
+    }
+
+    function selectPart(id, showCard = true) {
+      selectedPartId = id;
+      const part = PARTS_DATA.find(p => p.id === id);
+      if (!part) return;
+
+      // Update Card Content (exact user text preserved)
+      partNumberBadge.textContent = part.id;
+      partCategory.textContent = part.category;
+      partDescription.textContent = part.text;
+      partCounter.textContent = `${part.id} / ${PARTS_DATA.length}`;
+
+      // Update active pin
+      Object.values(pinElements).forEach(el => el.classList.remove('active'));
+      if (pinElements[id]) pinElements[id].classList.add('active');
+
+      // Update active drawer row
+      PARTS_DATA.forEach(p => {
+        const row = document.getElementById(`drawer-item-${p.id}`);
+        if (!row) return;
+        if (p.id === id) {
+          row.classList.add('bg-blue-50', 'border-blue-500');
+        } else {
+          row.classList.remove('bg-blue-50', 'border-blue-500');
+        }
+      });
+
+      if (showCard) {
+        infoCard.classList.remove('translate-y-[120%]', 'opacity-0', 'pointer-events-none');
+        btnReopenCard.classList.add('hidden');
+      }
+
+      refreshMaterialsHighlight();
+    }
+
+    // Initialize with part 1 selected
+    selectPart(1, true);
+
+    // =========================================================================
+    // 7. RAYCASTING (CLICK & TAP ON 3D MESHES)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+
+    function getNormalizedPointer(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      getNormalizedPointer(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      const newHover = hits.length > 0 ? hits[0].object.userData.partId : null;
+      if (newHover !== hoveredPartId) {
+        hoveredPartId = newHover;
+        renderer.domElement.style.cursor = hoveredPartId ? 'pointer' : 'grab';
+        refreshMaterialsHighlight();
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      if (dist > 6) return; // User was rotating/panning, not tapping
+
+      getNormalizedPointer(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const hitPartId = hits[0].object.userData.partId;
+        selectPart(hitPartId, true);
+      }
+    });
+
+    // =========================================================================
+    // 8. CAMERA VIEWS, EXPLODED VIEW SLIDER & LOUVER ANIMATION
+    // =========================================================================
+    let targetCamPos = null;
+    let targetLookAt = null;
+
+    const CAMERA_PRESETS = {
+      iso:      { pos: [6.2, 4.6, 6.8],  target: [0.2, 0.2, 0.0] },
+      exterior: { pos: [0.3, 0.8, 7.8],  target: [0.3, 0.2, 0.2] },
+      interior: { pos: [0.3, 0.9, -7.8], target: [0.3, 0.2, -0.2] },
+      section:  { pos: [7.6, 1.1, 0.2],  target: [0.2, 0.2, 0.0] },
+      top:      { pos: [0.2, 8.6, 0.4],  target: [0.2, 0.0, 0.0] }
+    };
+
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.view-btn').forEach(b => {
+          b.classList.remove('bg-blue-700', 'text-white');
+          b.classList.add('text-blue-900', 'hover:bg-blue-50');
+        });
+        btn.classList.add('bg-blue-700', 'text-white');
+        btn.classList.remove('text-blue-900', 'hover:bg-blue-50');
+
+        const preset = CAMERA_PRESETS[btn.dataset.view];
+        if (preset) {
+          targetCamPos = new THREE.Vector3(...preset.pos);
+          targetLookAt = new THREE.Vector3(...preset.target);
+        }
+      });
+    });
+
+    // Exploded View Slider
+    let explodeFactor = 0;
+    const explodeSlider = document.getElementById('explode-slider');
+    explodeSlider.addEventListener('input', (e) => {
+      explodeFactor = parseFloat(e.target.value);
+    });
+
+    // Louver Tilt Toggle
+    let louversOpen = false;
+    let targetLouverAngle = 0.58;
+    const btnLouvers = document.getElementById('btn-louvers');
+    btnLouvers.addEventListener('click', () => {
+      louversOpen = !louversOpen;
+      targetLouverAngle = louversOpen ? 0.08 : 0.58;
+      btnLouvers.textContent = louversOpen ? 'غلق الشيش' : 'فتح الشيش';
+    });
+
+    // =========================================================================
+    // 9. UI BUTTONS, DRAWER & QR MODAL HANDLERS
+    // =========================================================================
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      const prev = selectedPartId > 1 ? selectedPartId - 1 : PARTS_DATA.length;
+      selectPart(prev, true);
+    });
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+      const next = selectedPartId < PARTS_DATA.length ? selectedPartId + 1 : 1;
+      selectPart(next, true);
+    });
+
+    document.getElementById('btn-close-card').addEventListener('click', () => {
+      infoCard.classList.add('translate-y-[120%]', 'opacity-0', 'pointer-events-none');
+      btnReopenCard.classList.remove('hidden');
+    });
+
+    btnReopenCard.addEventListener('click', () => {
+      infoCard.classList.remove('translate-y-[120%]', 'opacity-0', 'pointer-events-none');
+      btnReopenCard.classList.add('hidden');
+    });
+
+    // Toggle 3D Pins
+    const btnTogglePins = document.getElementById('btn-toggle-pins');
+    btnTogglePins.addEventListener('click', () => {
+      pinsVisible = !pinsVisible;
+      pinsLayer.style.display = pinsVisible ? 'block' : 'none';
+      btnTogglePins.classList.toggle('opacity-50', !pinsVisible);
+    });
+
+    // Parts Drawer
+    const partsDrawer = document.getElementById('parts-drawer');
+    function openDrawer() { partsDrawer.classList.remove('hidden'); }
+    function closeDrawer() { partsDrawer.classList.add('hidden'); }
+    document.getElementById('btn-open-list').addEventListener('click', openDrawer);
+    document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
+    document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer);
+
+    // QR Modal
+    const qrModal = document.getElementById('qr-modal');
+    const qrBox = document.getElementById('qrcode-box');
+    const qrUrlNote = document.getElementById('qr-url-note');
+    let qrGenerated = false;
+
+    document.getElementById('btn-qr').addEventListener('click', () => {
+      qrModal.classList.remove('hidden');
+      qrModal.classList.add('flex');
+      const currentUrl = window.location.href.startsWith('http')
+        ? window.location.href
+        : 'https://example.com/window-sill-3d';
+
+      if (!qrGenerated && typeof QRCode !== 'undefined') {
+        qrBox.innerHTML = '';
+        new QRCode(qrBox, {
+          text: currentUrl,
+          width: 180,
+          height: 180,
+          colorDark: '#1e3a8a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        qrGenerated = true;
+      }
+      qrUrlNote.textContent = window.location.href.startsWith('http')
+        ? currentUrl
+        : 'ارفع الملف على استضافة مجانية (مثل GitHub Pages أو Netlify) وسيتم توليد QR Code لرابطك تلقائياً هنا';
+    });
+
+    function closeQrModal() {
+      qrModal.classList.add('hidden');
+      qrModal.classList.remove('flex');
+    }
+    document.getElementById('btn-close-qr').addEventListener('click', closeQrModal);
+    document.getElementById('qr-backdrop').addEventListener('click', closeQrModal);
+
+    // Cancel camera tween if user manually interacts
+    controls.addEventListener('start', () => {
+      targetCamPos = null;
+      targetLookAt = null;
+    });
+
+    // =========================================================================
+    // 10. RESIZE & ANIMATION LOOP
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Smooth camera view transition
+      if (targetCamPos && targetLookAt) {
+        camera.position.lerp(targetCamPos, 0.08);
+        controls.target.lerp(targetLookAt, 0.08);
+        if (camera.position.distanceTo(targetCamPos) < 0.03) {
+          targetCamPos = null;
+          targetLookAt = null;
+        }
+      }
+
+      // Smooth Exploded View interpolation
+      PARTS_DATA.forEach(part => {
+        const grp = partGroups[part.id];
+        const goal = grp.userData.explodeOffset.clone().multiplyScalar(explodeFactor);
+        grp.position.lerp(goal, 0.12);
+      });
+
+      // Smooth Louver Blades rotation
+      louverMeshes.forEach(blade => {
+        blade.rotation.x += (targetLouverAngle - blade.rotation.x) * 0.12;
+      });
+
+      controls.update();
+      updatePinsPositions();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
